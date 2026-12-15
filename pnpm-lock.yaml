@@ -26,6 +26,19 @@ importers:
 
   packages/opencode-magpie-plugin: {}
 
+  packages/opencode-plugin-asr:
+    dependencies:
+      '@opencode/plugin':
+        specifier: ^2.3.2
+        version: 2.3.2(@opentelemetry/semantic-conventions@1.45.0)(redis@6.3.1(@opentelemetry/api@1.9.0))(solid-js@1.9.20)(vite@8.3.8(@types/node@22.20.5)(jiti@2.7.0))
+      opusscript:
+        specifier: ^0.1.1
+        version: 0.1.1
+    devDependencies:
+      solid-js:
+        specifier: ^1.9.17
+        version: 1.9.20
+
   packages/opencode-plugin-taptable:
     devDependencies:
       '@opencode/plugin':
@@ -1878,6 +1891,9 @@ packages:
   open@11.0.4:
     resolution: {integrity: sha512-++Zlftm0kVLPmzC06t6epuWmcRMDbI4z5P3NNX979WA/k23+NtSOynEGzsVfZwguKw2mi5umVgnBlJQMwRz4Pg==}
     engines: {node: '>=20'}
+
+  opusscript@0.1.1:
+    resolution: {integrity: sha512-mL0fZZOUnXdZ78woRXp18lApwpp0lF5tozJOD1Wut0dgrA9WuQTgSels/CSmFleaAZrJi/nci5KOVtbuxeWoQA==}
 
   p-map@7.1.1:
     resolution: {integrity: sha512-6Lh3jQPLthYujSrlw6ccWXBGZTkoTCz27Hd92g79LH/kjAbgoEu0t442cCCNbegPSJsA0lwDX8z0bcKtkpA32g==}
@@ -4243,6 +4259,8 @@ snapshots:
       is-inside-container: 1.0.0
       powershell-utils: 0.2.1
       wsl-utils: 1.0.1
+
+  opusscript@0.1.1: {}
 
   p-map@7.1.1: {}
 
