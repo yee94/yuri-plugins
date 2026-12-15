@@ -9,6 +9,7 @@ import type {
   YuriAsrSessionContext,
   YuriAsrStreamingSession,
 } from '../types.js';
+import { WETYPE_CLIENT_DRIVER_CODE } from './client-drivers.js';
 import {
   aes256EcbDecrypt,
   aes256EcbEncrypt,
@@ -664,4 +665,42 @@ export const wetypeAsrProvider: YuriAsrProviderDefinition = {
   },
   isConfigured: () => true,
   createStreamingSession: (config, ctx) => new WeTypeAsrSession(config, ctx),
+  getClientDriver: () => ({
+    audioFormat: 'opus-20ms',
+    code: WETYPE_CLIENT_DRIVER_CODE,
+  }),
+  issueDirectTicket: async (rawConfig, ctx) => {
+    const cfg = resolveWeTypeConfig(rawConfig);
+    if (ctx.forceRefresh) {
+      ctx.storage.delete(STORAGE_UIN_KEY);
+      ctx.storage.delete(STORAGE_AES_KEY);
+    }
+    let uin = ctx.storage.get<string>(STORAGE_UIN_KEY) ?? '';
+    let aesKey = ctx.storage.get<string>(STORAGE_AES_KEY) ?? '';
+    if (!uin || aesKey.length !== 32) {
+      const handshakeSession = new WeTypeAsrSession(rawConfig, ctx);
+      try {
+        await handshakeSession.connect();
+      } finally {
+        handshakeSession.close();
+      }
+      uin = ctx.storage.get<string>(STORAGE_UIN_KEY) ?? '';
+      aesKey = ctx.storage.get<string>(STORAGE_AES_KEY) ?? '';
+    }
+    if (!uin || aesKey.length !== 32) return null;
+    const origin = `wss://${cfg.host}`;
+    return {
+      ticket: {
+        host: cfg.host,
+        deviceName: cfg.deviceName,
+        clientVersion: cfg.clientVersion,
+        systemVersion: cfg.systemVersion,
+        preferRefinedText: cfg.preferRefinedText,
+        uin,
+        aesKey,
+      },
+      expiresAt: Date.now() + 6 * 3600 * 1000,
+      allowedOrigins: [origin],
+    };
+  },
 };

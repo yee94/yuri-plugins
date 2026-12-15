@@ -94,6 +94,20 @@ export interface YuriAsrStreamingSession {
   removeAllListeners?(): unknown;
 }
 
+export type YuriAsrClientAudioFormat = 'opus-20ms' | 'pcm16-16k';
+
+export interface YuriAsrClientDriver {
+  readonly hash?: string;
+  readonly audioFormat: YuriAsrClientAudioFormat;
+  readonly code: string;
+}
+
+export interface YuriAsrDirectTicket {
+  readonly ticket: Record<string, unknown>;
+  readonly expiresAt: number;
+  readonly allowedOrigins: readonly string[];
+}
+
 export interface YuriAsrProviderDefinition {
   readonly id: string;
   readonly name: string;
@@ -124,4 +138,11 @@ export interface YuriAsrProviderDefinition {
     config: Record<string, unknown>,
     ctx: YuriAsrPluginContext,
   ) => Promise<{ transcript: string }>;
+  readonly getClientDriver?: (
+    ctx: YuriAsrPluginContext,
+  ) => YuriAsrClientDriver | null | Promise<YuriAsrClientDriver | null>;
+  readonly issueDirectTicket?: (
+    config: Record<string, unknown>,
+    ctx: YuriAsrSessionContext & { readonly forceRefresh?: boolean },
+  ) => YuriAsrDirectTicket | null | Promise<YuriAsrDirectTicket | null>;
 }

@@ -20,10 +20,12 @@ import {
   deriveSecp128r1AesKey,
   generateSecp128r1KeyPair,
   generateWeTypeDeviceCode,
+  md5Upper,
   pbEncodeBytes,
   pbEncodeString,
   pbEncodeUInt,
   pbParse,
+  sha256Upper,
   snappyCompress,
   snappyDecompress,
   WETYPE_HANDSHAKE_AES_KEY,
@@ -593,5 +595,245 @@ describe('WeType IME host installation detection', () => {
       reason: '当前宿主电脑未安装微信输入法，请先安装后重试',
       installUrl: 'https://z.weixin.qq.com/',
     });
+  });
+});
+
+describe('Direct client drivers & ticket issuance', () => {
+  it('compiles WeType client driver once, reuses it across sessions, streams Opus, and signals ticketExpired on 5004', async () => {
+    const storage = makeMemoryStorage();
+    storage.set('wetype.uin', '987654321');
+    storage.set('wetype.aesKey', '0123456789abcdef0123456789abcdef');
+
+    const ctx = {
+      platform: 'darwin' as const,
+      fetch,
+      dial: () => {
+        throw new Error('dial should not run when uin/aesKey are cached');
+      },
+      storage,
+      env: {},
+      dataDir: '/tmp',
+    };
+
+    const driverDef = await wetypeAsrProvider.getClientDriver?.(ctx);
+    const issued = await wetypeAsrProvider.issueDirectTicket?.({}, ctx);
+    expect(driverDef?.audioFormat).toBe('opus-20ms');
+    expect(issued?.allowedOrigins).toEqual(['wss://wetype.weixin.qq.com']);
+    expect(issued?.ticket.uin).toBe('987654321');
+    if (!driverDef || !issued) throw new Error('missing wetype driver or ticket');
+
+    const compiled = new Function('runtime', driverDef.code);
+    let replyStatus = 200;
+    const receivedPayloads: Buffer[] = [];
+    const runtime = {
+      async wsConnect(
+        _url: string,
+        _opts: { headers?: Record<string, string>; protocols?: readonly string[] },
+        events: {
+          onMessage?: (data: string | Uint8Array) => void;
+          onClose?: (code: number, reason: string) => void;
+        },
+      ) {
+        let open = true;
+        return {
+          send(data: Uint8Array) {
+            let taskId = 0;
+            let httpReq: Uint8Array = Buffer.alloc(0);
+            for (const f of pbParse(data)) {
+              if (f.field === 3 && f.kind === 'varint') taskId = Number(f.value);
+              if (f.field === 5 && f.kind === 'bytes') httpReq = f.value;
+            }
+            let reqBody: Uint8Array = Buffer.alloc(0);
+            for (const f of pbParse(httpReq)) {
+              if (f.field === 6 && f.kind === 'bytes') reqBody = f.value;
+            }
+            const dec = aes256EcbDecrypt('0123456789abcdef0123456789abcdef', reqBody);
+            const inner = pbParse(dec)[0];
+            let isEnd = false;
+            if (inner?.kind === 'bytes') {
+              for (const f of pbParse(inner.value)) {
+                if (f.field === 4 && f.kind === 'bytes') receivedPayloads.push(f.value);
+                if (f.field === 6 && f.kind === 'varint' && f.value === 1n) isEnd = true;
+              }
+            }
+            const rspInner = Buffer.concat([
+              pbEncodeString(14, isEnd ? '手机直连完成。' : '手机直连'),
+              pbEncodeUInt(5, isEnd ? 1 : 0),
+            ]);
+            const rspEnc = aes256EcbEncrypt(
+              '0123456789abcdef0123456789abcdef',
+              pbEncodeBytes(1, rspInner),
+            );
+            const httpRsp = Buffer.concat([
+              pbEncodeUInt(2, replyStatus),
+              pbEncodeBytes(5, replyStatus === 200 ? rspEnc : Buffer.alloc(0)),
+            ]);
+            const env = Buffer.concat([pbEncodeUInt(2, taskId), pbEncodeBytes(4, httpRsp)]);
+            queueMicrotask(() => events.onMessage?.(new Uint8Array(env)));
+          },
+          close() {
+            open = false;
+          },
+          isOpen: () => open,
+        };
+      },
+      crypto: {
+        md5Hex: (d: Uint8Array | string) => md5Upper(typeof d === 'string' ? Buffer.from(d) : d),
+        sha256Hex: (d: Uint8Array | string) =>
+          sha256Upper(typeof d === 'string' ? d : Buffer.from(d).toString('utf8')),
+        randomBytes: (n: number) => new Uint8Array(n).fill(7),
+        randomUUID: () => '11111111-2222-3333-4444-555555555555',
+        aes256EcbEncrypt: (k: string, d: Uint8Array) => new Uint8Array(aes256EcbEncrypt(k, d)),
+        aes256EcbDecrypt: (k: string, d: Uint8Array) => new Uint8Array(aes256EcbDecrypt(k, d)),
+      },
+      utf8Encode: (s: string) => new Uint8Array(Buffer.from(s, 'utf8')),
+      utf8Decode: (b: Uint8Array) => Buffer.from(b).toString('utf8'),
+      now: () => 1_700_000_000_000,
+    };
+
+    const driver = compiled(runtime) as {
+      createSession: (ticket: Record<string, unknown>) => {
+        connect: () => Promise<void>;
+        pushAudio: (chunk: Uint8Array) => void;
+        commit: () => void;
+        close: () => void;
+        onPartial: (cb: (text: string) => void) => void;
+        onFinal: (cb: (text: string) => void) => void;
+        onError: (cb: (err: Error, meta?: { ticketExpired?: boolean }) => void) => void;
+      };
+    };
+
+    // Session 1: normal streaming + final
+    const s1 = driver.createSession(issued.ticket);
+    const partials: string[] = [];
+    const finals: string[] = [];
+    s1.onPartial((t) => partials.push(t));
+    s1.onFinal((t) => finals.push(t));
+    await s1.connect();
+    s1.pushAudio(new Uint8Array([3, 0, 0xaa, 0xbb, 0xcc]));
+    s1.commit();
+    await new Promise((r) => setTimeout(r, 40));
+    expect(receivedPayloads[0]?.subarray(0, 13).toString('ascii')).toBe('#!OPUS_RAW_V1');
+    expect(partials).toEqual(['手机直连']);
+    expect(finals).toEqual(['手机直连完成。']);
+    s1.close();
+
+    // Session 2: reuse same compiled driver without re-compiling; 5004 triggers ticketExpired
+    replyStatus = 5004;
+    const s2 = driver.createSession(issued.ticket);
+    const errors: Array<{ expired?: boolean }> = [];
+    s2.onError((_e, meta) => errors.push({ expired: meta?.ticketExpired }));
+    await s2.connect();
+    s2.pushAudio(new Uint8Array([2, 0, 0x01, 0x02]));
+    await new Promise((r) => setTimeout(r, 20));
+    expect(errors).toEqual([{ expired: true }]);
+    s2.close();
+  });
+
+  it('compiles Doubao client driver once, connects with IME headers, and streams Opus packets', async () => {
+    const storage = makeMemoryStorage();
+    const ctx = {
+      platform: 'darwin' as const,
+      fetch,
+      dial: () => {
+        throw new Error('unused');
+      },
+      storage,
+      env: {},
+      dataDir: '/tmp',
+    };
+    const driverDef = await doubaoAsrProvider.getClientDriver?.(ctx);
+    const issued = await doubaoAsrProvider.issueDirectTicket?.({}, ctx);
+    expect(driverDef?.audioFormat).toBe('opus-20ms');
+    expect(issued?.allowedOrigins).toEqual(['wss://frontier-audio-ime-ws.doubao.com']);
+
+    const sentEvents: string[] = [];
+    let seenHeaders: Record<string, string> = {};
+    const runtime = {
+      async wsConnect(
+        _url: string,
+        opts: { headers?: Record<string, string> },
+        events: { onMessage?: (data: string | Uint8Array) => void },
+      ) {
+        seenHeaders = opts.headers ?? {};
+        let open = true;
+        return {
+          send(data: Uint8Array) {
+            const evField = pbParse(data).find((f) => f.field === 5 && f.kind === 'bytes');
+            const ev = evField?.kind === 'bytes' ? evField.value.toString('utf8') : '';
+            sentEvents.push(ev);
+            if (ev === 'FinishSession') {
+              queueMicrotask(() => {
+                events.onMessage?.(
+                  new Uint8Array(
+                    Buffer.concat([
+                      pbEncodeUInt(5, 20_000_000),
+                      pbEncodeString(
+                        7,
+                        JSON.stringify({
+                          results: [{ text: '豆包手机直连。', is_interim: false }],
+                        }),
+                      ),
+                    ]),
+                  ),
+                );
+                events.onMessage?.(
+                  new Uint8Array(
+                    Buffer.concat([
+                      pbEncodeString(4, 'SessionFinished'),
+                      pbEncodeUInt(5, 20_000_000),
+                    ]),
+                  ),
+                );
+              });
+            }
+          },
+          close() {
+            open = false;
+          },
+          isOpen: () => open,
+        };
+      },
+      crypto: {
+        md5Hex: () => '',
+        sha256Hex: () => '',
+        randomBytes: (n: number) => new Uint8Array(n),
+        randomUUID: () => 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee',
+        aes256EcbEncrypt: (_k: string, d: Uint8Array) => d,
+        aes256EcbDecrypt: (_k: string, d: Uint8Array) => d,
+      },
+      utf8Encode: (s: string) => new Uint8Array(Buffer.from(s, 'utf8')),
+      utf8Decode: (b: Uint8Array) => Buffer.from(b).toString('utf8'),
+      now: () => 1_700_000_000_000,
+    };
+
+    if (!driverDef || !issued) throw new Error('missing doubao driver or ticket');
+    const driver = new Function('runtime', driverDef.code)(runtime) as {
+      createSession: (ticket: Record<string, unknown>) => {
+        connect: () => Promise<void>;
+        pushAudio: (chunk: Uint8Array) => void;
+        commit: () => void;
+        close: () => void;
+        onFinal: (cb: (text: string) => void) => void;
+      };
+    };
+    const session = driver.createSession(issued.ticket);
+    const finals: string[] = [];
+    session.onFinal((t) => finals.push(t));
+    await session.connect();
+    expect(seenHeaders['proto-version']).toBe('v2');
+    session.pushAudio(new Uint8Array([3, 0, 1, 2, 3, 2, 0, 4, 5]));
+    session.commit();
+    await new Promise((r) => setTimeout(r, 30));
+    expect(sentEvents).toEqual([
+      'StartTask',
+      'StartSession',
+      'TaskRequest',
+      'TaskRequest',
+      'FinishSession',
+      'FinishTask',
+    ]);
+    expect(finals).toEqual(['豆包手机直连。']);
+    session.close();
   });
 });

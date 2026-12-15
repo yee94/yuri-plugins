@@ -9,6 +9,7 @@ import type {
   YuriAsrSessionContext,
   YuriAsrStreamingSession,
 } from '../types.js';
+import { DOUBAO_CLIENT_DRIVER_CODE } from './client-drivers.js';
 import {
   pbEncodeBytes,
   pbEncodeString,
@@ -658,4 +659,36 @@ export const doubaoAsrProvider: YuriAsrProviderDefinition = {
   },
   isConfigured: () => true,
   createStreamingSession: (config, ctx) => new DoubaoAsrSession(config, ctx),
+  getClientDriver: () => ({
+    audioFormat: 'opus-20ms',
+    code: DOUBAO_CLIENT_DRIVER_CODE,
+  }),
+  issueDirectTicket: (rawConfig, ctx) => {
+    const cfg = resolveDoubaoImeConfig(rawConfig);
+    let origin: string;
+    try {
+      const parsed = new URL(cfg.endpoint);
+      if (parsed.protocol !== 'wss:') return null;
+      origin = `${parsed.protocol}//${parsed.host}`;
+    } catch {
+      return null;
+    }
+    const deviceId = getOrCreateDeviceId(ctx.storage);
+    return {
+      ticket: {
+        endpoint: cfg.endpoint,
+        appId: cfg.appId,
+        appKey: cfg.appKey,
+        deviceId,
+        enablePunctuation: cfg.enablePunctuation,
+        enableTwoPass: cfg.enableTwoPass,
+        enableThreePass: cfg.enableThreePass,
+        enableTextFilter: cfg.enableTextFilter,
+        removeSpaceBetweenHanNum: cfg.removeSpaceBetweenHanNum,
+        removeSpaceBetweenHanEng: cfg.removeSpaceBetweenHanEng,
+      },
+      expiresAt: Date.now() + 12 * 3600 * 1000,
+      allowedOrigins: [origin],
+    };
+  },
 };
