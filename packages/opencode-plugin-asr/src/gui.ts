@@ -1,4 +1,4 @@
-import { Command, Contract, Plugin, Registry, SettingsPage, Style } from '@opencode/plugin/gui';
+import { Command, Plugin, SettingsPage, Style } from '@opencode/plugin/gui';
 import { createSignal } from 'solid-js';
 import { YuriAsrRpc } from './rpc.js';
 import type { AsrConfigField, AsrProviderDescriptor } from './types.js';
@@ -12,20 +12,6 @@ interface AsrListSnapshot {
   readonly loadErrors: Readonly<Record<string, string>>;
   readonly revision: string;
 }
-
-const YuriPageRegistry = Registry.define<{
-  id: string;
-  title: string;
-  description?: string;
-  icon?: string;
-  render: () => HTMLElement;
-}>('yuri.page');
-
-const YuriPagesContract = Contract.define<{ open(id: string): boolean }, 'yuri.pages'>(
-  'yuri.pages',
-);
-
-const PAGE_ID = 'asr-channels';
 
 const CSS = `
 .yuri-asr-root {
@@ -611,30 +597,15 @@ export default Plugin.define({
       return root;
     };
 
-    const pages = ctx.use(YuriPagesContract);
-
     const cleanups = [
       ctx.add(Style, CSS),
-      ctx.add(YuriPageRegistry, {
-        id: PAGE_ID,
-        get title() {
-          return ctx.t('title');
-        },
-        get description() {
-          return ctx.t('description');
-        },
-        icon: 'mic',
-        render: createView,
-      }),
       ctx.add(Command, {
         id: 'open-asr-channels',
         get title() {
           return ctx.t('cmd.open');
         },
         run() {
-          const state = pages();
-          if (state.status === 'active') state.value.open(PAGE_ID);
-          else ctx.layout.settings(ctx.id);
+          ctx.layout.settings(ctx.id);
         },
       }),
       ctx.add(SettingsPage, {
