@@ -1,7 +1,7 @@
 {
-  "name": "opencode-plugin-asr",
-  "version": "0.2.1",
-  "description": "Yuri / OpenCode V2 ASR plugin pack featuring WeType (WeChat Input) and Doubao IME streaming speech recognition with cross-device GUI configuration",
+  "name": "yuri-plugin-free-asr",
+  "version": "0.1.0",
+  "description": "Yuri / OpenCode V2 free ASR plugin pack featuring WeType (WeChat Input) and Doubao IME streaming speech recognition with cross-device GUI configuration",
   "type": "module",
   "exports": {
     ".": {
@@ -43,9 +43,9 @@
   "repository": {
     "type": "git",
     "url": "git+https://github.com/yee94/yuri-plugins.git",
-    "directory": "packages/opencode-plugin-asr"
+    "directory": "packages/yuri-plugin-free-asr"
   },
-  "homepage": "https://github.com/yee94/yuri-plugins/tree/main/packages/opencode-plugin-asr#readme",
+  "homepage": "https://github.com/yee94/yuri-plugins/tree/main/packages/yuri-plugin-free-asr#readme",
   "keywords": [
     "opencode",
     "opencode-plugin",

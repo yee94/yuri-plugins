@@ -26,19 +26,6 @@ importers:
 
   packages/opencode-magpie-plugin: {}
 
-  packages/opencode-plugin-asr:
-    dependencies:
-      '@opencode/plugin':
-        specifier: ^2.3.2
-        version: 2.3.2(@opentelemetry/semantic-conventions@1.45.0)(redis@6.3.1(@opentelemetry/api@1.9.0))(solid-js@1.9.20)(vite@8.3.8(@types/node@22.20.5)(jiti@2.7.0))
-      opusscript:
-        specifier: ^0.1.1
-        version: 0.1.1
-    devDependencies:
-      solid-js:
-        specifier: ^1.9.17
-        version: 1.9.20
-
   packages/opencode-plugin-taptable:
     devDependencies:
       '@opencode/plugin':
@@ -83,6 +70,19 @@ importers:
       '@opencode/plugin':
         specifier: ^2.3.2
         version: 2.3.2(@opentelemetry/semantic-conventions@1.45.0)(redis@6.3.1(@opentelemetry/api@1.9.0))(solid-js@1.9.20)(vite@8.3.8(@types/node@22.20.5)(jiti@2.7.0))
+    devDependencies:
+      solid-js:
+        specifier: ^1.9.17
+        version: 1.9.20
+
+  packages/yuri-plugin-free-asr:
+    dependencies:
+      '@opencode/plugin':
+        specifier: ^2.3.2
+        version: 2.3.2(@opentelemetry/semantic-conventions@1.45.0)(redis@6.3.1(@opentelemetry/api@1.9.0))(solid-js@1.9.20)(vite@8.3.8(@types/node@22.20.5)(jiti@2.7.0))
+      opusscript:
+        specifier: ^0.1.1
+        version: 0.1.1
     devDependencies:
       solid-js:
         specifier: ^1.9.17

@@ -1,6 +1,6 @@
 import { Rpc } from '@opencode/plugin/rpc';
 
-export const PLUGIN_ID = 'opencode-plugin-asr';
+export const PLUGIN_ID = 'yuri-plugin-free-asr';
 export const YURI_ASR_RPC_ID = 'yuri.asr';
 
 const emptyObjectSchema = {

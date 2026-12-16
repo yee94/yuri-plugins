@@ -11,7 +11,7 @@ function createMockGuiContext() {
   const showToast = vi.fn(() => ({ dismiss: vi.fn() }));
   const rpcHandlers = {
     list: vi.fn(async () => ({
-      activeProvider: 'plugin:opencode-plugin-asr:wetype',
+      activeProvider: 'plugin:yuri-plugin-free-asr:wetype',
       dictationEnabled: true,
       platform: 'darwin',
       providers: [],
@@ -42,7 +42,7 @@ function createMockGuiContext() {
   };
 
   const ctx = {
-    id: 'opencode-plugin-asr',
+    id: 'yuri-plugin-free-asr',
     signal: new AbortController().signal,
     client: serverRef.client,
     t: (key: string) => key,
@@ -72,7 +72,7 @@ function createMockGuiContext() {
   };
 }
 
-describe('opencode-plugin-asr GUI registration', () => {
+describe('yuri-plugin-free-asr GUI registration', () => {
   it('registers SettingsPage and Command without registering a standalone yuri.page tab entry', () => {
     const mock = createMockGuiContext();
     const cleanup = guiPlugin.setup?.(mock.ctx as never);
@@ -88,7 +88,7 @@ describe('opencode-plugin-asr GUI registration', () => {
     }[];
     expect(commands).toHaveLength(1);
     commands[0]?.run();
-    expect(mock.openSettings).toHaveBeenCalledWith('opencode-plugin-asr');
+    expect(mock.openSettings).toHaveBeenCalledWith('yuri-plugin-free-asr');
 
     if (typeof cleanup === 'function') cleanup();
   });
