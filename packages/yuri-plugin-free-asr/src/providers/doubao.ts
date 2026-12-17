@@ -610,9 +610,9 @@ export const doubaoAsrProvider: YuriAsrProviderDefinition = {
   id: 'doubao',
   name: '豆包输入法',
   description:
-    '通过宿主已安装的豆包输入法实时流式语音识别转写，支持二遍/三遍语义纠错与自动标点，无需配置 API Key',
+    '通过豆包输入法协议实时流式语音识别转写，支持二遍/三遍语义纠错、自动标点与客户端直连，无需配置 API Key',
   installUrl: DOUBAO_IME_INSTALL_URL,
-  platforms: ['darwin', 'win32'],
+  platforms: ['darwin', 'win32', 'linux'],
   streaming: true,
   acceptsOpusFrames: true,
   sampleRate: 16_000,
@@ -648,6 +648,9 @@ export const doubaoAsrProvider: YuriAsrProviderDefinition = {
     },
   ],
   checkAvailability: (ctx) => {
+    if (ctx.platform === 'linux' && !ctx.env.YURI_DOUBAO_IME_PATH?.trim()) {
+      return { available: true };
+    }
     if (!detectDoubaoImeInstalled(ctx.platform, ctx.env)) {
       return {
         available: false,

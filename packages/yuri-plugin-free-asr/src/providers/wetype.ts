@@ -623,9 +623,10 @@ export function detectWeTypeInstalled(
 export const wetypeAsrProvider: YuriAsrProviderDefinition = {
   id: 'wetype',
   name: '微信输入法',
-  description: '通过宿主已安装的微信输入法实时流式语音识别转写，支持轻度语义整理，无需配置 API Key',
+  description:
+    '通过微信输入法协议实时流式语音识别转写，支持轻度语义整理与客户端直连，无需配置 API Key',
   installUrl: WETYPE_INSTALL_URL,
-  platforms: ['darwin', 'win32'],
+  platforms: ['darwin', 'win32', 'linux'],
   streaming: true,
   acceptsOpusFrames: true,
   sampleRate: 16_000,
@@ -654,6 +655,9 @@ export const wetypeAsrProvider: YuriAsrProviderDefinition = {
     },
   ],
   checkAvailability: (ctx) => {
+    if (ctx.platform === 'linux' && !ctx.env.YURI_WETYPE_PATH?.trim()) {
+      return { available: true };
+    }
     if (!detectWeTypeInstalled(ctx.platform, ctx.env)) {
       return {
         available: false,

@@ -558,6 +558,19 @@ describe('DoubaoAsrSession Doubao IME protobuf protocol', () => {
       reason: '当前宿主电脑未安装豆包输入法，请先安装后重试',
       installUrl: DOUBAO_IME_INSTALL_URL,
     });
+
+    expect(doubaoAsrProvider.platforms).toEqual(['darwin', 'win32', 'linux']);
+    const linuxAvailable = await doubaoAsrProvider.checkAvailability?.({
+      platform: 'linux',
+      fetch,
+      dial: () => {
+        throw new Error('unused');
+      },
+      storage: makeMemoryStorage(),
+      env: {},
+      dataDir: '/tmp',
+    });
+    expect(linuxAvailable).toEqual({ available: true });
   });
 });
 
@@ -595,6 +608,19 @@ describe('WeType IME host installation detection', () => {
       reason: '当前宿主电脑未安装微信输入法，请先安装后重试',
       installUrl: 'https://z.weixin.qq.com/',
     });
+
+    expect(wetypeAsrProvider.platforms).toEqual(['darwin', 'win32', 'linux']);
+    const linuxAvailable = await wetypeAsrProvider.checkAvailability?.({
+      platform: 'linux',
+      fetch,
+      dial: () => {
+        throw new Error('unused');
+      },
+      storage: makeMemoryStorage(),
+      env: {},
+      dataDir: '/tmp',
+    });
+    expect(linuxAvailable).toEqual({ available: true });
   });
 });
 
