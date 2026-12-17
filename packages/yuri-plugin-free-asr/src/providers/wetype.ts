@@ -1,8 +1,5 @@
 import { randomUUID } from 'node:crypto';
 import { EventEmitter } from 'node:events';
-import fs from 'node:fs';
-import os from 'node:os';
-import path from 'node:path';
 import type {
   UpstreamSocket,
   YuriAsrProviderDefinition,
@@ -581,51 +578,11 @@ export class WeTypeAsrSession extends EventEmitter implements YuriAsrStreamingSe
   }
 }
 
-const WETYPE_INSTALL_URL = 'https://z.weixin.qq.com/';
-
-/** Detects whether WeType IME is installed on the host machine (macOS / Windows). */
-export function detectWeTypeInstalled(
-  platform: NodeJS.Platform,
-  env: NodeJS.ProcessEnv = process.env,
-  existsSync: (target: string) => boolean = fs.existsSync,
-): boolean {
-  const override = env.YURI_WETYPE_PATH?.trim();
-  if (override) {
-    return existsSync(override);
-  }
-  const home = env.HOME || env.USERPROFILE || os.homedir();
-  if (platform === 'darwin') {
-    const candidates = [
-      '/Library/Input Methods/WeType.app',
-      path.join(home, 'Library/Input Methods/WeType.app'),
-      '/Applications/WeType.app',
-      path.join(home, 'Applications/WeType.app'),
-    ];
-    return candidates.some((candidate) => existsSync(candidate));
-  }
-  if (platform === 'win32') {
-    const roots = [
-      env.ProgramFiles,
-      env['ProgramFiles(x86)'],
-      env.LOCALAPPDATA,
-      env.APPDATA,
-    ].filter((dir): dir is string => typeof dir === 'string' && dir.trim().length > 0);
-    const candidates: string[] = [];
-    for (const root of roots) {
-      candidates.push(path.win32.join(root, 'Tencent', 'WeType'));
-      candidates.push(path.win32.join(root, 'WeType'));
-    }
-    return candidates.some((candidate) => existsSync(candidate));
-  }
-  return false;
-}
-
 export const wetypeAsrProvider: YuriAsrProviderDefinition = {
   id: 'wetype',
   name: '微信输入法',
   description:
     '通过微信输入法协议实时流式语音识别转写，支持轻度语义整理与客户端直连，无需配置 API Key',
-  installUrl: WETYPE_INSTALL_URL,
   platforms: ['darwin', 'win32', 'linux'],
   streaming: true,
   acceptsOpusFrames: true,
@@ -654,19 +611,6 @@ export const wetypeAsrProvider: YuriAsrProviderDefinition = {
       placeholder: DEFAULT_WETYPE_CONFIG.deviceName,
     },
   ],
-  checkAvailability: (ctx) => {
-    if (ctx.platform === 'linux' && !ctx.env.YURI_WETYPE_PATH?.trim()) {
-      return { available: true };
-    }
-    if (!detectWeTypeInstalled(ctx.platform, ctx.env)) {
-      return {
-        available: false,
-        reason: '当前宿主电脑未安装微信输入法，请先安装后重试',
-        installUrl: WETYPE_INSTALL_URL,
-      };
-    }
-    return { available: true };
-  },
   isConfigured: () => true,
   createStreamingSession: (config, ctx) => new WeTypeAsrSession(config, ctx),
   getClientDriver: () => ({

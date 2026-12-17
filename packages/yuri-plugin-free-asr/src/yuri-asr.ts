@@ -18,9 +18,8 @@ export default {
 export {
   buildDoubaoImeRequest,
   DoubaoAsrSession,
-  detectDoubaoImeInstalled,
   doubaoAsrProvider,
   parseDoubaoImeResponse,
 } from './providers/doubao.js';
-export { detectWeTypeInstalled, WeTypeAsrSession, wetypeAsrProvider } from './providers/wetype.js';
+export { WeTypeAsrSession, wetypeAsrProvider } from './providers/wetype.js';
 export type * from './types.js';

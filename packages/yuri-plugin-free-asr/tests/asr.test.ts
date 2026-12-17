@@ -3,17 +3,11 @@ import { describe, expect, it } from 'vitest';
 import {
   buildDoubaoImeRequest,
   DEFAULT_DOUBAO_IME_APP_KEY,
-  DOUBAO_IME_INSTALL_URL,
   DoubaoAsrSession,
-  detectDoubaoImeInstalled,
   doubaoAsrProvider,
   parseDoubaoImeResponse,
 } from '../src/providers/doubao.js';
-import {
-  detectWeTypeInstalled,
-  WeTypeAsrSession,
-  wetypeAsrProvider,
-} from '../src/providers/wetype.js';
+import { WeTypeAsrSession, wetypeAsrProvider } from '../src/providers/wetype.js';
 import {
   aes256EcbDecrypt,
   aes256EcbEncrypt,
@@ -523,104 +517,48 @@ describe('DoubaoAsrSession Doubao IME protobuf protocol', () => {
     session.close();
   });
 
-  it('detects installed Doubao IME on macOS and Windows and reports installUrl when missing', async () => {
+  it('exposes Doubao IME across macOS, Windows, and Linux without local IME install checks', () => {
     expect(doubaoAsrProvider.name).toBe('豆包输入法');
-    expect(doubaoAsrProvider.installUrl).toBe(DOUBAO_IME_INSTALL_URL);
-    expect(
-      detectDoubaoImeInstalled(
-        'darwin',
-        { HOME: '/Users/tester' },
-        (p) => p === '/Library/Input Methods/DoubaoIme.app',
-      ),
-    ).toBe(true);
-    expect(detectDoubaoImeInstalled('darwin', { HOME: '/Users/tester' }, () => false)).toBe(false);
-    expect(
-      detectDoubaoImeInstalled(
-        'win32',
-        { ProgramFiles: 'C:\\Program Files' },
-        (p) => p === 'C:\\Program Files\\ByteDance\\DoubaoIme',
-      ),
-    ).toBe(true);
-    expect(detectDoubaoImeInstalled('linux', {}, () => true)).toBe(false);
-
-    const missing = await doubaoAsrProvider.checkAvailability?.({
-      platform: 'darwin',
-      fetch,
-      dial: () => {
-        throw new Error('unused');
-      },
-      storage: makeMemoryStorage(),
-      env: { YURI_DOUBAO_IME_PATH: '/nonexistent/DoubaoIme.app' },
-      dataDir: '/tmp',
-    });
-    expect(missing).toEqual({
-      available: false,
-      reason: '当前宿主电脑未安装豆包输入法，请先安装后重试',
-      installUrl: DOUBAO_IME_INSTALL_URL,
-    });
-
     expect(doubaoAsrProvider.platforms).toEqual(['darwin', 'win32', 'linux']);
-    const linuxAvailable = await doubaoAsrProvider.checkAvailability?.({
-      platform: 'linux',
-      fetch,
-      dial: () => {
-        throw new Error('unused');
-      },
-      storage: makeMemoryStorage(),
-      env: {},
-      dataDir: '/tmp',
-    });
-    expect(linuxAvailable).toEqual({ available: true });
+    expect(doubaoAsrProvider.checkAvailability).toBeUndefined();
+    expect(
+      doubaoAsrProvider.isConfigured?.(
+        {},
+        {
+          platform: 'darwin',
+          fetch,
+          dial: () => {
+            throw new Error('unused');
+          },
+          storage: makeMemoryStorage(),
+          env: {},
+          dataDir: '/tmp',
+        },
+      ),
+    ).toBe(true);
   });
 });
 
-describe('WeType IME host installation detection', () => {
-  it('detects installed WeType on macOS and Windows and reports installUrl when missing', async () => {
-    expect(
-      detectWeTypeInstalled(
-        'darwin',
-        { HOME: '/Users/tester' },
-        (p) => p === '/Library/Input Methods/WeType.app',
-      ),
-    ).toBe(true);
-    expect(detectWeTypeInstalled('darwin', { HOME: '/Users/tester' }, () => false)).toBe(false);
-    expect(
-      detectWeTypeInstalled(
-        'win32',
-        { ProgramFiles: 'C:\\Program Files' },
-        (p) => p === 'C:\\Program Files\\Tencent\\WeType',
-      ),
-    ).toBe(true);
-    expect(detectWeTypeInstalled('linux', {}, () => true)).toBe(false);
-
-    const missing = await wetypeAsrProvider.checkAvailability?.({
-      platform: 'darwin',
-      fetch,
-      dial: () => {
-        throw new Error('unused');
-      },
-      storage: makeMemoryStorage(),
-      env: { YURI_WETYPE_PATH: '/nonexistent/WeType.app' },
-      dataDir: '/tmp',
-    });
-    expect(missing).toEqual({
-      available: false,
-      reason: '当前宿主电脑未安装微信输入法，请先安装后重试',
-      installUrl: 'https://z.weixin.qq.com/',
-    });
-
+describe('WeType ASR provider availability', () => {
+  it('exposes WeType across macOS, Windows, and Linux without local IME install checks', () => {
+    expect(wetypeAsrProvider.name).toBe('微信输入法');
     expect(wetypeAsrProvider.platforms).toEqual(['darwin', 'win32', 'linux']);
-    const linuxAvailable = await wetypeAsrProvider.checkAvailability?.({
-      platform: 'linux',
-      fetch,
-      dial: () => {
-        throw new Error('unused');
-      },
-      storage: makeMemoryStorage(),
-      env: {},
-      dataDir: '/tmp',
-    });
-    expect(linuxAvailable).toEqual({ available: true });
+    expect(wetypeAsrProvider.checkAvailability).toBeUndefined();
+    expect(
+      wetypeAsrProvider.isConfigured?.(
+        {},
+        {
+          platform: 'win32',
+          fetch,
+          dial: () => {
+            throw new Error('unused');
+          },
+          storage: makeMemoryStorage(),
+          env: {},
+          dataDir: '/tmp',
+        },
+      ),
+    ).toBe(true);
   });
 });
 

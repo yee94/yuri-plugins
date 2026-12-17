@@ -1,8 +1,5 @@
 import { randomUUID } from 'node:crypto';
 import { EventEmitter } from 'node:events';
-import fs from 'node:fs';
-import os from 'node:os';
-import path from 'node:path';
 import type {
   UpstreamSocket,
   YuriAsrProviderDefinition,
@@ -22,7 +19,6 @@ import { OPUS_FRAME_BYTES, unpackFramedOpusPackets, WeTypeOpusEncoder } from './
 export const DEFAULT_DOUBAO_IME_ENDPOINT = 'wss://frontier-audio-ime-ws.doubao.com/ocean/api/v1/ws';
 export const DEFAULT_DOUBAO_IME_APP_ID = '685343';
 export const DEFAULT_DOUBAO_IME_APP_KEY = 'OrnqKvSSrs';
-export const DOUBAO_IME_INSTALL_URL = 'https://shurufa.doubao.com/';
 
 const STORAGE_DEVICE_ID_KEY = 'doubaoIme.deviceId';
 
@@ -567,51 +563,11 @@ export class DoubaoAsrSession extends EventEmitter implements YuriAsrStreamingSe
   }
 }
 
-/** Detects whether Doubao IME (`DoubaoIme.app` / DoubaoIme) is installed on the host machine. */
-export function detectDoubaoImeInstalled(
-  platform: NodeJS.Platform,
-  env: NodeJS.ProcessEnv = process.env,
-  existsSync: (target: string) => boolean = fs.existsSync,
-): boolean {
-  const override = env.YURI_DOUBAO_IME_PATH?.trim();
-  if (override) {
-    return existsSync(override);
-  }
-  const home = env.HOME || env.USERPROFILE || os.homedir();
-  if (platform === 'darwin') {
-    const candidates = [
-      '/Library/Input Methods/DoubaoIme.app',
-      path.join(home, 'Library/Input Methods/DoubaoIme.app'),
-      '/Applications/DoubaoIme.app',
-      path.join(home, 'Applications/DoubaoIme.app'),
-    ];
-    return candidates.some((candidate) => existsSync(candidate));
-  }
-  if (platform === 'win32') {
-    const roots = [
-      env.ProgramFiles,
-      env['ProgramFiles(x86)'],
-      env.LOCALAPPDATA,
-      env.APPDATA,
-    ].filter((dir): dir is string => typeof dir === 'string' && dir.trim().length > 0);
-    const candidates: string[] = [];
-    for (const root of roots) {
-      candidates.push(path.win32.join(root, 'DoubaoIme'));
-      candidates.push(path.win32.join(root, 'ByteDance', 'DoubaoIme'));
-      candidates.push(path.win32.join(root, 'Programs', 'DoubaoIme'));
-      candidates.push(path.win32.join(root, 'Programs', 'ByteDance', 'DoubaoIme'));
-    }
-    return candidates.some((candidate) => existsSync(candidate));
-  }
-  return false;
-}
-
 export const doubaoAsrProvider: YuriAsrProviderDefinition = {
   id: 'doubao',
   name: '豆包输入法',
   description:
     '通过豆包输入法协议实时流式语音识别转写，支持二遍/三遍语义纠错、自动标点与客户端直连，无需配置 API Key',
-  installUrl: DOUBAO_IME_INSTALL_URL,
   platforms: ['darwin', 'win32', 'linux'],
   streaming: true,
   acceptsOpusFrames: true,
@@ -647,19 +603,6 @@ export const doubaoAsrProvider: YuriAsrProviderDefinition = {
       placeholder: DEFAULT_DOUBAO_IME_ENDPOINT,
     },
   ],
-  checkAvailability: (ctx) => {
-    if (ctx.platform === 'linux' && !ctx.env.YURI_DOUBAO_IME_PATH?.trim()) {
-      return { available: true };
-    }
-    if (!detectDoubaoImeInstalled(ctx.platform, ctx.env)) {
-      return {
-        available: false,
-        reason: '当前宿主电脑未安装豆包输入法，请先安装后重试',
-        installUrl: DOUBAO_IME_INSTALL_URL,
-      };
-    }
-    return { available: true };
-  },
   isConfigured: () => true,
   createStreamingSession: (config, ctx) => new DoubaoAsrSession(config, ctx),
   getClientDriver: () => ({
