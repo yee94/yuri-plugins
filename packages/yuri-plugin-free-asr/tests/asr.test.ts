@@ -416,21 +416,24 @@ describe('DoubaoAsrSession Doubao IME protobuf protocol', () => {
 
     session.commit();
 
-    emitter.emit(
-      'reply',
-      makeServerFrame({
-        statusCode: 20_000_000,
-        payload: JSON.stringify({ results: [{ text: '测试成功。', is_interim: false }] }),
-      }),
-    );
-    emitter.emit(
-      'reply',
-      makeServerFrame({
-        event: 'SessionFinished',
-        statusCode: 20_000_000,
-      }),
-    );
+    setTimeout(() => {
+      emitter.emit(
+        'reply',
+        makeServerFrame({
+          statusCode: 20_000_000,
+          payload: JSON.stringify({ results: [{ text: '测试成功。', is_interim: false }] }),
+        }),
+      );
+      emitter.emit(
+        'reply',
+        makeServerFrame({
+          event: 'SessionFinished',
+          statusCode: 20_000_000,
+        }),
+      );
+    }, 1_800);
 
+    await new Promise((r) => setTimeout(r, 2_000));
     expect(sentEvents).toEqual([
       'StartTask',
       'StartSession',
@@ -730,7 +733,7 @@ describe('Direct client drivers & ticket issuance', () => {
             const ev = evField?.kind === 'bytes' ? evField.value.toString('utf8') : '';
             sentEvents.push(ev);
             if (ev === 'FinishSession') {
-              queueMicrotask(() => {
+              setTimeout(() => {
                 events.onMessage?.(
                   new Uint8Array(
                     Buffer.concat([
@@ -752,7 +755,7 @@ describe('Direct client drivers & ticket issuance', () => {
                     ]),
                   ),
                 );
-              });
+              }, 1_800);
             }
           },
           close() {
@@ -791,7 +794,7 @@ describe('Direct client drivers & ticket issuance', () => {
     expect(seenHeaders['proto-version']).toBe('v2');
     session.pushAudio(new Uint8Array([3, 0, 1, 2, 3, 2, 0, 4, 5]));
     session.commit();
-    await new Promise((r) => setTimeout(r, 30));
+    await new Promise((r) => setTimeout(r, 2_000));
     expect(sentEvents).toEqual([
       'StartTask',
       'StartSession',
