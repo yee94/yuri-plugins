@@ -45,6 +45,9 @@ const DEFAULT_WETYPE_CONFIG: WeTypeConfig = {
 };
 
 const CHUNK_BYTES = 3200; // 100 ms of 16 kHz 16-bit mono PCM (5 x 20 ms Opus frames)
+const FINAL_POLL_INTERVAL_MS = 40;
+// Keep the upstream finalization window below the native bridge's 15 s timeout.
+const FINAL_POLL_MAX = 250;
 const STORAGE_UIN_KEY = 'wetype.uin';
 const STORAGE_AES_KEY = 'wetype.aesKey';
 
@@ -216,10 +219,10 @@ export class WeTypeAsrSession extends EventEmitter implements YuriAsrStreamingSe
       await this.sendEncodedAudioChunk(opusTail, true);
       for (
         let pollIndex = 1;
-        !this.endFlagReceived && !this.closed && pollIndex <= 40;
+        !this.endFlagReceived && !this.closed && pollIndex <= FINAL_POLL_MAX;
         pollIndex += 1
       ) {
-        await new Promise((r) => setTimeout(r, 40));
+        await new Promise((r) => setTimeout(r, FINAL_POLL_INTERVAL_MS));
         if (this.endFlagReceived || this.closed) break;
         await this.sendPollingRequest(pollIndex);
       }

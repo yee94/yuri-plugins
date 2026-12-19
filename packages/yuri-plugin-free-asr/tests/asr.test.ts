@@ -95,6 +95,7 @@ describe('WeTypeAsrSession protocol flow', () => {
   it('completes ECDH handshake, streams Opus chunks, and prefers light-polished f14 text', async () => {
     const serverKeyPair = generateSecp128r1KeyPair();
     let sharedAesKey = '';
+    let endRequestCount = 0;
     const storage = makeMemoryStorage();
 
     const dial: DialUpstreamSocket = (_url, options, events): UpstreamSocket => {
@@ -164,11 +165,13 @@ describe('WeTypeAsrSession protocol flow', () => {
             const first = pbParse(dec)[0];
             const inner = first && first.kind === 'bytes' ? pbParse(first.value) : [];
             const isEnd = inner.some((f) => f.field === 6 && f.kind === 'varint' && f.value === 1n);
+            if (isEnd) endRequestCount += 1;
+            const isFinal = isEnd && endRequestCount > 41;
 
             const rspInner = Buffer.concat([
-              pbEncodeString(4, isEnd ? '那个嗯测试一下' : '那个嗯测试'),
-              pbEncodeString(14, isEnd ? '测试一下。' : '测试'),
-              pbEncodeUInt(5, isEnd ? 1 : 0),
+              pbEncodeString(4, isFinal ? '那个嗯测试一下' : '那个嗯测试'),
+              pbEncodeString(14, isFinal ? '测试一下。' : '测试'),
+              pbEncodeUInt(5, isFinal ? 1 : 0),
             ]);
             const rspOuter = pbEncodeBytes(1, rspInner);
             sendTunnelReply(taskId, 200, aes256EcbEncrypt(sharedAesKey, rspOuter));
@@ -206,7 +209,7 @@ describe('WeTypeAsrSession protocol flow', () => {
     session.appendPcm16(pcm);
     session.commit();
 
-    await new Promise((r) => setTimeout(r, 80));
+    await new Promise((r) => setTimeout(r, 2_000));
     expect(partials).toEqual(['测试']);
     expect(finals).toEqual(['测试一下。']);
     session.close();

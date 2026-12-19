@@ -9,6 +9,8 @@ const SIGN_KEY = ${JSON.stringify(WETYPE_SIGN_KEY)};
 const OPUS_HEADER = new Uint8Array([
   0x23, 0x21, 0x4f, 0x50, 0x55, 0x53, 0x5f, 0x52, 0x41, 0x57, 0x5f, 0x56, 0x31, 0x02, 0x01, 0x00
 ]);
+const FINAL_POLL_INTERVAL_MS = 40;
+const FINAL_POLL_MAX = 250;
 
 function concatBytes(parts) {
   let total = 0;
@@ -385,8 +387,8 @@ return {
           if (pending.length > 0) await Promise.allSettled(pending);
           if (closed || endFlagReceived) return;
           await sendChunk(new Uint8Array(0), true);
-          for (let poll = 1; !endFlagReceived && !closed && poll <= 40; poll++) {
-            await new Promise((r) => setTimeout(r, 40));
+          for (let poll = 1; !endFlagReceived && !closed && poll <= FINAL_POLL_MAX; poll++) {
+            await new Promise((r) => setTimeout(r, FINAL_POLL_INTERVAL_MS));
             if (endFlagReceived || closed) break;
             const inner = concatBytes([
               pbStr(2, voiceId),
