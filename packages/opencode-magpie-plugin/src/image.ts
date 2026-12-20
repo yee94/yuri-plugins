@@ -28,9 +28,38 @@ export const listImageModels = async (
       ? [{ id: row.id, name: typeof row.display_name === 'string' ? row.display_name : row.id }]
       : [],
   );
-  // Another Magpie's copy of a model this one lists too adds nothing to choose from.
+  return withoutRemoteCopies(rows);
+};
+
+/** Another Magpie's copy of a model this one lists too adds nothing to choose from. */
+export const withoutRemoteCopies = <Row extends { id: string }>(rows: Row[]): Row[] => {
   const ids = new Set(rows.map((row) => row.id));
   return rows.filter((row) => !(row.id.startsWith('remote-magpie/') && ids.has(row.id.slice(14))));
+};
+
+export type ModelCatalog = Map<string, { name: string; connection: GatewayConnection }>;
+
+/** Merges every gateway's list by model id; a later gateway wins a shared id. */
+export const collectModels = async (
+  connections: readonly GatewayConnection[],
+  load: (
+    connection: GatewayConnection,
+    signal: AbortSignal,
+  ) => Promise<{ id: string; name: string }[]>,
+  signal: AbortSignal,
+): Promise<ModelCatalog> => {
+  const results = await Promise.allSettled(
+    connections.map(async (connection) => ({ connection, models: await load(connection, signal) })),
+  );
+  signal.throwIfAborted();
+  const catalog: ModelCatalog = new Map();
+  for (const result of results) {
+    if (result.status === 'rejected') continue;
+    const { connection, models } = result.value;
+    for (const { id, name } of models) catalog.set(id, { name, connection });
+  }
+  if (results.every((result) => result.status === 'rejected')) throw results[0].reason;
+  return catalog;
 };
 
 const extension = (bytes: Buffer): string =>
@@ -95,7 +124,7 @@ export const drawImage = async (
 export const markdownImage = (path: string): string =>
   `![image](${/[\s()[\]]/.test(path) ? `<${path}>` : path})`;
 
-const NAMESPACE = 'magpie';
+export const NAMESPACE = 'magpie';
 
 /** One call to the model's code mode: found with `search`, never listed in its context. */
 export const registerImageTools = (
@@ -103,24 +132,7 @@ export const registerImageTools = (
   connections: readonly GatewayConnection[],
 ): void => {
   const defaultConnection = connections[connections.length - 1];
-  const list = async (signal: AbortSignal) => {
-    const results = await Promise.allSettled(
-      connections.map(async (connection) => ({
-        connection,
-        models: await listImageModels(connection, signal),
-      })),
-    );
-    signal.throwIfAborted();
-    const catalog = new Map<string, { name: string; connection: GatewayConnection }>();
-    for (const result of results) {
-      if (result.status === 'rejected') continue;
-      const { connection, models } = result.value;
-      for (const { id, name } of models) catalog.set(id, { name, connection });
-    }
-    if (results.every((result) => result.status === 'rejected')) throw results[0].reason;
-    return catalog;
-  };
-  editor.namespace({ name: NAMESPACE, description: 'Magpie image generation.' });
+  const list = (signal: AbortSignal) => collectModels(connections, listImageModels, signal);
   const options = { namespace: NAMESPACE, codemode: true } as const;
   editor.add({
     name: 'image_list',

@@ -10,8 +10,8 @@ import {
 import { loadCatalogCache } from './catalog-cache.js';
 import { loadFastModelIDs } from './fast-models.js';
 import { fetchModels, resolveConnection } from './gateway.js';
-import { registerImageSkill, registerImageTools } from './image.js';
 import { createTrackedSetup, type Plugin2, reloadProviderCatalog } from './opencode.js';
+import { registerMagpieSkills, registerMagpieTools } from './tools.js';
 
 const plugin: Plugin2 = {
   id: 'magpie.providers',
@@ -117,10 +117,10 @@ export const setupPlugin: Plugin2['setup'] = async (ctx) => {
     }
     if (ctx.tool && ctx.skill) {
       const connections = gateways.map(({ connection }) => connection);
-      await track(ctx.tool.transform((editor) => registerImageTools(editor, connections)));
+      await track(ctx.tool.transform((editor) => registerMagpieTools(editor, connections)));
       await track(
         ctx.skill.transform((editor) =>
-          registerImageSkill(editor, fileURLToPath(new URL('./', import.meta.url))),
+          registerMagpieSkills(editor, fileURLToPath(new URL('./', import.meta.url))),
         ),
       );
     }

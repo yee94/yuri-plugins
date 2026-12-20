@@ -24,7 +24,14 @@ importers:
         specifier: ^4.0.18
         version: 4.1.12(@opentelemetry/api@1.9.0)(@types/node@22.20.5)(vite@8.3.8(@types/node@22.20.5)(jiti@2.7.0))
 
-  packages/opencode-magpie-plugin: {}
+  packages/opencode-magpie-plugin:
+    devDependencies:
+      '@opencode/plugin':
+        specifier: ^2.3.2
+        version: 2.3.2(@opentelemetry/semantic-conventions@1.45.0)(redis@6.3.1(@opentelemetry/api@1.9.0))(solid-js@1.9.20)(vite@8.3.8(@types/node@22.20.5)(jiti@2.7.0))
+      solid-js:
+        specifier: ^1.9.17
+        version: 1.9.20
 
   packages/opencode-plugin-taptable:
     devDependencies:
