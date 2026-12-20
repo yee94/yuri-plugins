@@ -4,7 +4,7 @@
 [![CI](https://github.com/yee94/yuri-plugins/actions/workflows/ci.yml/badge.svg)](https://github.com/yee94/yuri-plugins/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-**把 Magpie 里的模型、路由组和生图能力带进 OpenCode V2，不再手工维护另一份模型配置。**
+**把 Magpie 里的模型、路由组、生图和视频生成能力带进 OpenCode V2，不再手工维护另一份模型配置。**
 
 你已经用 Magpie 管理了 Cursor、WorkBuddy 或远程网关，希望 OpenCode 里的列表能跟着更新，也能看清模型来源、能力和参考价格。这个插件负责这一侧的接入和呈现；账号登录、路由和请求转发仍交给 Magpie。
 
@@ -124,13 +124,27 @@ Routing group（例如 `group/auto`）会跨多个服务路由，因此不按 `o
 - OpenCode 同 provider 内按 `time.released` 倒序排。`order` 的 key 是最终 provider id，值是最终模型 id（已去前缀），越靠前越靠前。名单里没有的保持 0，退化为字母序。`-fast` 克隆继承父模型的权重并紧跟在后面；不要给它单独写一条，除非那个 `-fast` id 自己出现在 `order` 里。provider 之间的顺序控制不了。
 - 插件不隐藏模型。网关列出的都会出现，没标价的也一样。不想在 OpenCode 里看到某个组，在 Magpie 里处理：不用了就 `magpie group rm <id>`，只对 OpenCode 收窄就用 `magpie visible opencode …`。组的成员是厂商模型时，删掉一个组不会影响把同一批模型当成员的其他组。
 
+### Yuri 中的分组图标
+
+在 Yuri 里，`magpie-<id>` provider 默认都显示 Magpie 的喜鹊标，看不出是哪个组。本包提供 `./gui-experimental` 入口（Yuri GUI 薄壳，读取同一份插件 `options`），按 `groups` 向 Yuri 的 `yuri.provider-icon` 为每个 `magpie-<id>` 注册图标。组里可以多写两个可选字段：
+
+```jsonc
+{ "prefix": "free-", "id": "free", "name": "Free", "icon": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\">…</svg>", "lightIcon": "<svg …>…</svg>" }
+```
+
+- `icon` 是深色主题下的图标，`lightIcon` 是浅色主题下的；只写 `icon` 时两种主题共用，两个都不写就用喜鹊标（深浅色自动配色）。
+- 取值是完整的 `<svg xmlns=…>` 字符串，或 PNG / WebP / JPEG 的 base64 data URI；Yuri 对 SVG 限制 16 KiB，不允许脚本、外部引用和内联 `style`。
+- 多网关配置时读取每个网关各自的 `groups`；同一个 `id` 以先出现的为准。没有出现在 `groups` 里的 provider（`magpie-group`、`magpie-auto`、Cursor 等）不受影响。
+- 图标来源放在插件 `options`，因为 Magpie 的路由组目前没有组级图标，`/v1/models` 也不导出图标。
+- OpenCode 本身不读这个入口；只有 Yuri 会加载它。
+
 `options` 非法会在启动时失败，并写明出错字段的路径，不会静默忽略。改 options 后要重启 OpenCode 服务（`opencode service restart`）。热重载不一定会重新执行 `setup`，目录的 30 秒刷新也仍用启动时解析的那一份。
 
 ## 自动发现与请求行为
 
 本机模式先检查网关根路径的 `name: "magpie"`，再请求 `/v1/models`。远程模式直接请求配置的 API baseURL 下的 `models`，不探测站点根路径，以兼容只暴露 API 的反向代理。请求携带 `X-Magpie-Prices: 1` 读取可用的网关价格扩展。
 
-目录映射保留模型的上下文窗口、最大输出、输入输出模态和 reasoning 档位。网关未提供有效上下文窗口时，默认使用 256K（256,000 tokens）。仅发现聊天目录；重复的无 provider 前缀别名、视频或其他非聊天专用模型不会注册为聊天模型。图片模型不进入聊天目录，改由下方的生图工具使用。
+目录映射保留模型的上下文窗口、最大输出、输入输出模态和 reasoning 档位。网关未提供有效上下文窗口时，默认使用 256K（256,000 tokens）。仅发现聊天目录；重复的无 provider 前缀别名、视频或其他非聊天专用模型不会注册为聊天模型。图片模型不进入聊天目录，改由下方的生图工具使用；视频模型同样不进入，改用视频工具。
 
 思考强度读取新版 `reasoning_levels`，并兼容已安装版本常见的 `supported_reasoning_levels`（`{ effort }` 对象或字符串列表）。只有网关实际声明的档位才会出现，可在 OpenCode 的模型变体控件中选择，或使用 `provider/model#high` 这样的引用。`default` 保留服务默认行为，不额外生成档位；网关未提供档位时不会凭模型名称猜测。
 
@@ -153,6 +167,17 @@ Fast 模型优先采用内置表中明确登记的 Fast 费率及上下文档位
 思考档位按所选协议编码：Chat 使用 `reasoning_effort`，Responses 使用 `reasoning.effort`，Anthropic 使用 `thinking.type=adaptive` 配合 `output_config.effort`；Anthropic 的 `none` 关闭 thinking。
 
 刷新成功时替换完整目录；刷新失败保留最近一次成功的目录。首次发现失败会报告初始化错误，不生成虚假的可用模型。
+
+## 生图与视频生成
+
+插件在 OpenCode 的 code mode 里注册 `magpie` 命名空间，并附带 skill，Agent 生成前先加载 skill：
+
+| 能力 | 工具 | Skill | 保存位置 |
+| --- | --- | --- | --- |
+| 生图 | `magpie.image_list`、`magpie.image_gen` | `magpie-image-generate` | 临时目录 `magpie-images/` |
+| 视频 | `magpie.video_list`、`magpie.video_gen` | `magpie-video-generate` | 临时目录 `magpie-videos/` |
+
+视频走 Magpie 的 OpenAI 风格接口：`GET /v1/models?kind=video` 列模型，`POST /v1/videos` 创建任务，`GET /v1/videos/{id}` 轮询，`GET /v1/videos/{id}/content` 下载 mp4。`video_gen` 参数：`prompt`（必填）、`model`（缺省用 Magpie 设置里选定的视频模型）、`seconds`、`size`、`image`（首帧图）、`reference_images`（参考图，数组）；图片可以是 http(s) 链接或 base64 data URI。429/503 只在响应带 `Retry-After` 时等待后重试（单次最长 60 秒），没带就把 Magpie 的原话报给用户；整个任务最长等 20 分钟，超时会带上任务 ID。成功后返回文件路径和 `[video](路径)` 链接。
 
 ## 网关地址与启动
 
@@ -216,7 +241,7 @@ Responses 和 Anthropic 请求同样在该前缀下使用 `responses`、`message
 }
 ```
 
-模型按原有 provider ID 和 model ID 合并。不同模型都保留，同 ID 时后面的网关覆盖前面的定义；推理使用该模型来源网关的地址、token 和 Agent 标签。单个网关发现失败不影响其他网关，刷新失败保留它上次成功的目录。生图列表同样按原模型 ID 合并，指定模型时使用列表中对应的网关；省略模型时使用最后一项网关的默认生图模型。
+模型按原有 provider ID 和 model ID 合并。不同模型都保留，同 ID 时后面的网关覆盖前面的定义；推理使用该模型来源网关的地址、token 和 Agent 标签。单个网关发现失败不影响其他网关，刷新失败保留它上次成功的目录。生图列表同样按原模型 ID 合并，指定模型时使用列表中对应的网关；省略模型时使用最后一项网关的默认生图模型。视频列表和 `video_gen` 同理。
 
 ### Agent 标签与原生归属
 
@@ -280,6 +305,11 @@ MAGPIE_ADDR=127.0.0.1:3426 opencode --standalone
 4. 所有来源均没有价格时，模型仍然列出、仍然可选，只是不填 `cost`。空费用不是 0 元，OpenCode 不会把它当成免费；实际费用以 Magpie 或服务账单为准。**路由组**同样如此：Magpie 只在组内全部成员同价时才给组报价，而路由组每一轮的成员由路由决定，成本本来就是一个区间而不是单一数字。路由分组仍只用 Magpie 报价，不根据 `auto-*` 名称推断成员价格。
 
 models.dev 缓存写入 `$XDG_CACHE_HOME/opencode-magpie-plugin/models.json`（默认 `~/.cache/opencode-magpie-plugin/models.json`）。首次可只读复用 Magpie、OpenCode 的 `models.json`；下载只写插件自己的目录。每次模型刷新检查缓存，超过 24 小时后台更新，缺价时可提前到 6 小时；同进程下载去重且失败后至少间隔 6 小时重试。首次下载和更新不阻塞模型发现，成功后下一次 30 秒刷新采用新目录；离线保留旧缓存。下载源为 `https://models.dev/api.json`，仍然零运行时依赖，基础价和 context 阶梯价一并传给 OpenCode。
+
+### 0.8.0
+
+- 新增视频生成：插件注册 `magpie.video_list`（列出视频模型，多网关时按原模型 ID 合并）和 `magpie.video_gen`（经 Magpie `/v1/videos` 创建任务、轮询、下载 mp4，返回文件路径和 Markdown 链接），以及 skill `magpie-video-generate`。参数 `prompt`，可选 `model`（缺省用 Magpie 设置里的视频模型）、`seconds`、`size`、`image`、`reference_images`；遇到带 `Retry-After` 的 429/503 会等待后重试，最长等待 20 分钟，视频保存在系统临时目录的 `magpie-videos/` 下。
+- 新增 `./gui-experimental` 入口：在 Yuri 中为 `options.groups` 生成的 `magpie-<id>` provider 注册图标（`yuri.provider-icon`）。`groups` 里可选 `icon`、`lightIcon`；没写就用 Magpie 喜鹊标，并自动区分深浅色。
 
 ### 0.5.0
 
