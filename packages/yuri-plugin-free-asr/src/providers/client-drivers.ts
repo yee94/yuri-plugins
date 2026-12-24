@@ -181,6 +181,9 @@ return {
     const clientVersion = String(ticket.clientVersion || '3.0.0(670)');
     const systemVersion = String(ticket.systemVersion || '27.0.0');
     const preferRefinedText = ticket.preferRefinedText !== false;
+    const refinementOptions = preferRefinedText
+      ? concatBytes([pbUInt(22, 1), pbUInt(23, 1), pbUInt(24, 1)])
+      : pbUInt(24, 1);
     const uin = String(ticket.uin || '');
     const aesKey = String(ticket.aesKey || '');
     const voiceId = randomDigits(25);
@@ -360,7 +363,7 @@ return {
       if (isEnd) parts.push(pbUInt(6, 1));
       parts.push(pbUInt(7, currentSeq));
       parts.push(pbUInt(11, totalAudioOffset));
-      parts.push(pbUInt(24, 1));
+      parts.push(refinementOptions);
       await sendVoiceInner(currentSeq, concatBytes(parts));
     };
 
@@ -414,7 +417,7 @@ return {
               pbUInt(5, 5),
               pbUInt(6, 1),
               pbUInt(11, totalAudioOffset),
-              pbUInt(24, 1),
+              refinementOptions,
             ]);
             await sendVoiceInner(seqId + poll, inner);
           }

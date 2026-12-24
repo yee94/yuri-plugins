@@ -50,6 +50,27 @@ const FINAL_POLL_INTERVAL_MS = 40;
 const FINAL_POLL_MAX = 250;
 const STORAGE_UIN_KEY = 'wetype.uin';
 const STORAGE_AES_KEY = 'wetype.aesKey';
+const STORAGE_EXPIRY = 'wetype.expiresAt';
+// Bound reuse to the original ticket lifetime. Reading the cache must not extend it.
+const SESSION_LIFETIME_MS = 6 * 3600 * 1000;
+// Request paragraph breaks and redundancy reduction on both audio and end polls.
+const BASE_OPTIONS = pbEncodeUInt(24, 1);
+const REFINED_OPTIONS = Buffer.concat([pbEncodeUInt(22, 1), pbEncodeUInt(23, 1), BASE_OPTIONS]);
+const pendingTickets = new Map<string, Promise<void>>();
+
+function cachedSession(ctx: YuriAsrSessionContext, host: string) {
+  const expiresAt = ctx.storage.get<number>(STORAGE_EXPIRY);
+  if (
+    typeof expiresAt !== 'number' ||
+    !Number.isFinite(expiresAt) ||
+    expiresAt <= Date.now() + 30_000
+  )
+    return null;
+  if ((ctx.storage.get<string>('wetype.host') ?? DEFAULT_WETYPE_CONFIG.host) !== host) return null;
+  const uin = ctx.storage.get<string>(STORAGE_UIN_KEY);
+  const aesKey = ctx.storage.get<string>(STORAGE_AES_KEY);
+  return uin && aesKey?.length === 32 ? { uin, aesKey, expiresAt } : null;
+}
 
 interface TunnelResponse {
   readonly status: number;
@@ -117,7 +138,7 @@ export class WeTypeAsrSession extends EventEmitter implements YuriAsrStreamingSe
     return this.opus;
   }
 
-  async connect(): Promise<void> {
+  async connect(forceRefresh = false): Promise<void> {
     await new Promise<void>((resolve, reject) => {
       let settled = false;
       const timer = setTimeout(() => {
@@ -164,11 +185,10 @@ export class WeTypeAsrSession extends EventEmitter implements YuriAsrStreamingSe
       );
     });
 
-    const cachedUin = this.ctx.storage.get<string>(STORAGE_UIN_KEY);
-    const cachedKey = this.ctx.storage.get<string>(STORAGE_AES_KEY);
-    if (cachedUin && cachedKey && cachedKey.length === 32) {
-      this.uin = cachedUin;
-      this.aesKey = cachedKey;
+    const cached = !forceRefresh && cachedSession(this.ctx, this.config.host);
+    if (cached) {
+      this.uin = cached.uin;
+      this.aesKey = cached.aesKey;
     } else {
       await this.performHandshake();
     }
@@ -392,8 +412,11 @@ export class WeTypeAsrSession extends EventEmitter implements YuriAsrStreamingSe
 
     this.uin = newUin.toString();
     this.aesKey = derivedKey;
+    this.ctx.storage.delete(STORAGE_EXPIRY);
     this.ctx.storage.set(STORAGE_UIN_KEY, this.uin);
     this.ctx.storage.set(STORAGE_AES_KEY, this.aesKey);
+    this.ctx.storage.set('wetype.host', this.config.host);
+    this.ctx.storage.set(STORAGE_EXPIRY, Date.now() + SESSION_LIFETIME_MS);
   }
 
   private async sendEncodedAudioChunk(opusData: Buffer, isEnd: boolean): Promise<void> {
@@ -407,7 +430,7 @@ export class WeTypeAsrSession extends EventEmitter implements YuriAsrStreamingSe
     if (isEnd) parts.push(pbEncodeUInt(6, 1));
     parts.push(pbEncodeUInt(7, currentSeq));
     parts.push(pbEncodeUInt(11, this.totalAudioOffset));
-    parts.push(pbEncodeUInt(24, 1));
+    parts.push(this.config.preferRefinedText ? REFINED_OPTIONS : BASE_OPTIONS);
 
     await this.sendVoiceInner(currentSeq, Buffer.concat(parts));
   }
@@ -419,7 +442,7 @@ export class WeTypeAsrSession extends EventEmitter implements YuriAsrStreamingSe
       pbEncodeUInt(5, 5),
       pbEncodeUInt(6, 1),
       pbEncodeUInt(11, this.totalAudioOffset),
-      pbEncodeUInt(24, 1),
+      this.config.preferRefinedText ? REFINED_OPTIONS : BASE_OPTIONS,
     ]);
     await this.sendVoiceInner(tid, inner);
   }
@@ -629,23 +652,23 @@ export const wetypeAsrProvider: YuriAsrProviderDefinition = {
   }),
   issueDirectTicket: async (rawConfig, ctx) => {
     const cfg = resolveWeTypeConfig(rawConfig);
-    if (ctx.forceRefresh) {
-      ctx.storage.delete(STORAGE_UIN_KEY);
-      ctx.storage.delete(STORAGE_AES_KEY);
+    const key = JSON.stringify([ctx.dataDir, cfg.host]);
+    let pending = pendingTickets.get(key);
+    let cached = cachedSession(ctx, cfg.host);
+    if (!pending && (ctx.forceRefresh || !cached)) {
+      const session = new WeTypeAsrSession(rawConfig, ctx);
+      pending = session.connect(true).finally(() => {
+        pendingTickets.delete(key);
+        session.close();
+      });
+      pendingTickets.set(key, pending);
     }
-    let uin = ctx.storage.get<string>(STORAGE_UIN_KEY) ?? '';
-    let aesKey = ctx.storage.get<string>(STORAGE_AES_KEY) ?? '';
-    if (!uin || aesKey.length !== 32) {
-      const handshakeSession = new WeTypeAsrSession(rawConfig, ctx);
-      try {
-        await handshakeSession.connect();
-      } finally {
-        handshakeSession.close();
-      }
-      uin = ctx.storage.get<string>(STORAGE_UIN_KEY) ?? '';
-      aesKey = ctx.storage.get<string>(STORAGE_AES_KEY) ?? '';
+    if (pending) {
+      await pending;
+      cached = cachedSession(ctx, cfg.host);
     }
-    if (!uin || aesKey.length !== 32) return null;
+    if (!cached) return null;
+    const { uin, aesKey, expiresAt } = cached;
     const origin = `wss://${cfg.host}`;
     return {
       ticket: {
@@ -657,7 +680,7 @@ export const wetypeAsrProvider: YuriAsrProviderDefinition = {
         uin,
         aesKey,
       },
-      expiresAt: Date.now() + 6 * 3600 * 1000,
+      expiresAt,
       allowedOrigins: [origin],
     };
   },

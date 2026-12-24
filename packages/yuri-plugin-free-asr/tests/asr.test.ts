@@ -96,10 +96,12 @@ describe('WeTypeAsrSession protocol flow', () => {
     const serverKeyPair = generateSecp128r1KeyPair();
     let sharedAesKey = '';
     let endRequestCount = 0;
+    let connections = 0;
     const storage = makeMemoryStorage();
 
     const dial: DialUpstreamSocket = (_url, options, events): UpstreamSocket => {
       expect(options.protocols).toEqual(['wxws_pb']);
+      connections++;
       let open = true;
       queueMicrotask(() => events.open('wxws_pb'));
 
@@ -164,6 +166,7 @@ describe('WeTypeAsrSession protocol flow', () => {
             const dec = aes256EcbDecrypt(sharedAesKey, reqBody);
             const first = pbParse(dec)[0];
             const inner = first && first.kind === 'bytes' ? pbParse(first.value) : [];
+            expect(inner.filter((f) => f.field >= 22).map((f) => f.field)).toEqual([22, 23, 24]);
             const isEnd = inner.some((f) => f.field === 6 && f.kind === 'varint' && f.value === 1n);
             if (isEnd) endRequestCount += 1;
             const isFinal = isEnd && endRequestCount > 41;
@@ -213,6 +216,25 @@ describe('WeTypeAsrSession protocol flow', () => {
     expect(partials).toEqual(['测试']);
     expect(finals).toEqual(['测试一下。']);
     session.close();
+
+    const first = await wetypeAsrProvider.issueDirectTicket?.({}, ctx);
+    expect(connections).toBe(1);
+    expect(first?.expiresAt).toBe(storage.get('wetype.expiresAt'));
+    storage.set('wetype.expiresAt', Date.now() - 1);
+    const renewed = await Promise.all(
+      [true, false].map((preferRefinedText) =>
+        wetypeAsrProvider.issueDirectTicket?.({ preferRefinedText }, ctx),
+      ),
+    );
+    expect(connections).toBe(2);
+    expect(renewed.map((item) => item?.ticket.preferRefinedText)).toEqual([true, false]);
+    expect(renewed[0]?.expiresAt).toBeGreaterThan(Date.now());
+    expect(renewed[0]?.expiresAt).toBe(renewed[1]?.expiresAt);
+    storage.delete('wetype.expiresAt');
+    await wetypeAsrProvider.issueDirectTicket?.({}, ctx);
+    expect(connections).toBe(3);
+    await wetypeAsrProvider.issueDirectTicket?.({}, { ...ctx, forceRefresh: true });
+    expect(connections).toBe(4);
   });
 
   it.each([
@@ -222,6 +244,7 @@ describe('WeTypeAsrSession protocol flow', () => {
   ] as const)('passes through Opus and resolves WeType finals (prefer=%s, f14=%s)', async (prefer, refined, expected) => {
     const storage = makeMemoryStorage();
     storage.set('wetype.uin', '123456');
+    storage.set('wetype.expiresAt', Date.now() + 60_000);
     storage.set('wetype.aesKey', '0123456789abcdef0123456789abcdef');
     const receivedAudioPayloads: Buffer[] = [];
 
@@ -580,6 +603,7 @@ describe('Direct client drivers & ticket issuance', () => {
   it('compiles WeType client driver once, reuses it across sessions, streams Opus, and signals ticketExpired on 5004', async () => {
     const storage = makeMemoryStorage();
     storage.set('wetype.uin', '987654321');
+    storage.set('wetype.expiresAt', Date.now() + 60_000);
     storage.set('wetype.aesKey', '0123456789abcdef0123456789abcdef');
 
     const ctx = {
@@ -604,6 +628,7 @@ describe('Direct client drivers & ticket issuance', () => {
     let replyStatus = 200;
     let finalRaw = '';
     let finalRefined = '手机直连完成。';
+    let expectedOptions = [22, 23, 24];
     const receivedPayloads: Buffer[] = [];
     const runtime = {
       async wsConnect(
@@ -631,6 +656,11 @@ describe('Direct client drivers & ticket issuance', () => {
             const inner = pbParse(dec)[0];
             let isEnd = false;
             if (inner?.kind === 'bytes') {
+              expect(
+                pbParse(inner.value)
+                  .filter((f) => f.field >= 22)
+                  .map((f) => f.field),
+              ).toEqual(expectedOptions);
               for (const f of pbParse(inner.value)) {
                 if (f.field === 4 && f.kind === 'bytes') receivedPayloads.push(f.value);
                 if (f.field === 6 && f.kind === 'varint' && f.value === 1n) isEnd = true;
@@ -713,6 +743,7 @@ describe('Direct client drivers & ticket issuance', () => {
       [true, '嗯。', '', '嗯。'],
     ] as const) {
       finalRaw = raw;
+      expectedOptions = prefer ? [22, 23, 24] : [24];
       finalRefined = refined;
       const session = driver.createSession({ ...issued.ticket, preferRefinedText: prefer });
       const result = new Promise<string>((resolve, reject) => {
