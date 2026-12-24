@@ -215,7 +215,11 @@ describe('WeTypeAsrSession protocol flow', () => {
     session.close();
   });
 
-  it('passes through pre-encoded Opus frames without re-encoding when appendOpusFrames is used', async () => {
+  it.each([
+    [true, '直通成功。', '直通成功。'],
+    [true, '', '我想问一下，就是我昨天的外卖，不对，是前天的咖啡。'],
+    [false, '', '嗯，那个我我想问一下，就是我昨天的外卖，不对，是前天的咖啡。'],
+  ] as const)('passes through Opus and resolves WeType finals (prefer=%s, f14=%s)', async (prefer, refined, expected) => {
     const storage = makeMemoryStorage();
     storage.set('wetype.uin', '123456');
     storage.set('wetype.aesKey', '0123456789abcdef0123456789abcdef');
@@ -226,7 +230,11 @@ describe('WeTypeAsrSession protocol flow', () => {
       queueMicrotask(() => events.open('wxws_pb'));
       const sendReply = (seq: number, isFinal: boolean) => {
         const inner = Buffer.concat([
-          pbEncodeString(14, isFinal ? '直通成功。' : '直通'),
+          pbEncodeString(
+            4,
+            isFinal ? '嗯，那个我我想问一下，就是我昨天的外卖，不对，是前天的咖啡。' : '直通',
+          ),
+          pbEncodeString(14, isFinal ? refined : '直通'),
           pbEncodeUInt(5, isFinal ? 1 : 0),
         ]);
         const outer = pbEncodeBytes(1, inner);
@@ -268,7 +276,7 @@ describe('WeTypeAsrSession protocol flow', () => {
     };
 
     const session = new WeTypeAsrSession(
-      { preferRefinedText: true },
+      { preferRefinedText: prefer },
       { platform: 'darwin', fetch, dial, storage, env: {}, dataDir: '/tmp' },
     );
     const finals: string[] = [];
@@ -287,7 +295,7 @@ describe('WeTypeAsrSession protocol flow', () => {
     expect(receivedAudioPayloads[0]?.subarray(0, 13).toString('ascii')).toBe('#!OPUS_RAW_V1');
     expect(receivedAudioPayloads[0]?.subarray(16).equals(pkt1)).toBe(true);
     expect(receivedAudioPayloads[1]?.equals(pkt2)).toBe(true);
-    expect(finals).toEqual(['直通成功。']);
+    expect(finals).toEqual([expected]);
     session.close();
   });
 });
@@ -594,6 +602,8 @@ describe('Direct client drivers & ticket issuance', () => {
 
     const compiled = new Function('runtime', driverDef.code);
     let replyStatus = 200;
+    let finalRaw = '';
+    let finalRefined = '手机直连完成。';
     const receivedPayloads: Buffer[] = [];
     const runtime = {
       async wsConnect(
@@ -627,7 +637,8 @@ describe('Direct client drivers & ticket issuance', () => {
               }
             }
             const rspInner = Buffer.concat([
-              pbEncodeString(14, isEnd ? '手机直连完成。' : '手机直连'),
+              pbEncodeString(4, isEnd ? finalRaw : ''),
+              pbEncodeString(14, isEnd ? finalRefined : '手机直连'),
               pbEncodeUInt(5, isEnd ? 1 : 0),
             ]);
             const rspEnc = aes256EcbEncrypt(
@@ -687,6 +698,33 @@ describe('Direct client drivers & ticket issuance', () => {
     expect(partials).toEqual(['手机直连']);
     expect(finals).toEqual(['手机直连完成。']);
     s1.close();
+
+    for (const [prefer, raw, refined, expected] of [
+      [
+        true,
+        '嗯，那个我我想问一下，就是我昨天的外卖，不对，是前天的咖啡。',
+        '',
+        '我想问一下，就是我昨天的外卖，不对，是前天的咖啡。',
+      ],
+      [true, '我想，嗯，就是我想确认 WeType。', '  ', '我想，就是我想确认 WeType。'],
+      [true, '嗯，那个我想问。', '嗯，原样保留。', '嗯，原样保留。'],
+      [false, '呃，然后呢，我想问。', '整理稿', '呃，然后呢，我想问。'],
+      [true, '那个接口就是我要的，人人都说好。', '', '那个接口就是我要的，人人都说好。'],
+      [true, '嗯。', '', '嗯。'],
+    ] as const) {
+      finalRaw = raw;
+      finalRefined = refined;
+      const session = driver.createSession({ ...issued.ticket, preferRefinedText: prefer });
+      const result = new Promise<string>((resolve, reject) => {
+        session.onFinal(resolve);
+        session.onError(reject);
+      });
+      await session.connect();
+      session.pushAudio(new Uint8Array([2, 0, 0xaa, 0xbb]));
+      session.commit();
+      expect(await result).toBe(expected);
+      session.close();
+    }
 
     // Session 2: reuse same compiled driver without re-compiling; 5004 triggers ticketExpired
     replyStatus = 5004;

@@ -6,7 +6,7 @@ import type {
   YuriAsrSessionContext,
   YuriAsrStreamingSession,
 } from '../types.js';
-import { WETYPE_CLIENT_DRIVER_CODE } from './client-drivers.js';
+import { resolveWeTypeFinal, WETYPE_CLIENT_DRIVER_CODE } from './client-drivers.js';
 import {
   aes256EcbDecrypt,
   aes256EcbEncrypt,
@@ -228,7 +228,9 @@ export class WeTypeAsrSession extends EventEmitter implements YuriAsrStreamingSe
       }
       if (!this.endFlagReceived && !this.closed) {
         this.endFlagReceived = true;
-        this.emit('final', { text: this.lastPartialText });
+        this.emit('final', {
+          text: resolveWeTypeFinal(this.lastPartialText, '', this.config.preferRefinedText),
+        });
       }
     })();
     this.trackInFlight(finishWork);
@@ -492,7 +494,12 @@ export class WeTypeAsrSession extends EventEmitter implements YuriAsrStreamingSe
     const text = this.config.preferRefinedText ? f14 || f4 : f4 || f14;
     if (endFlag === 1n) {
       this.endFlagReceived = true;
-      const finalText = text || this.lastPartialText;
+      const finalText = resolveWeTypeFinal(
+        f4,
+        f14,
+        this.config.preferRefinedText,
+        this.lastPartialText,
+      );
       this.emit('final', { text: finalText });
     } else if (text && text !== this.lastPartialText) {
       this.lastPartialText = text;

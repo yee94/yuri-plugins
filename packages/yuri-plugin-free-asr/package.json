@@ -1,6 +1,6 @@
 {
   "name": "yuri-plugin-free-asr",
-  "version": "0.1.3",
+  "version": "0.1.4",
   "description": "Yuri / OpenCode V2 free ASR plugin pack featuring WeType (WeChat Input) and Doubao IME streaming speech recognition with cross-device GUI configuration",
   "type": "module",
   "exports": {

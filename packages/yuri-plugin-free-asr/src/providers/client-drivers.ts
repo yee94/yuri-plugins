@@ -1,5 +1,23 @@
 import { WETYPE_SIGN_KEY } from './wetype-crypto.js';
 
+// Embedded verbatim in the direct driver. Keep this function free of module dependencies.
+export function resolveWeTypeFinal(
+  raw: string,
+  refined: string,
+  prefer: boolean,
+  partial = '',
+): string {
+  if (!prefer) return raw.trim() ? raw : refined.trim() ? refined : partial;
+  if (refined.trim()) return refined;
+  const source = raw.trim() ? raw : partial;
+  // An end flag can arrive without a refined transcript. Preserve corrections and names.
+  const cleaned = source
+    .replace(/(^|[，。！？；,!?]\s*)(?:[嗯呃]+[，,、]\s*)+(?=\S)/g, '$1')
+    .replace(/(^|[，。！？；,!?]\s*)那个(?=我+(?:想|要|觉得|打算|准备))/g, '$1')
+    .replace(/(^|[，。！？；,!?]\s*|就是)([我你他她])\2+(?=[\u4e00-\u9fff])/g, '$1$2');
+  return cleaned.trim() ? cleaned : source;
+}
+
 /**
  * Self-contained client driver factory body for WeType direct streaming ASR.
  * Compiled ONCE per hash on the client QuickJS engine and reused across dictations.
@@ -11,6 +29,7 @@ const OPUS_HEADER = new Uint8Array([
 ]);
 const FINAL_POLL_INTERVAL_MS = 40;
 const FINAL_POLL_MAX = 250;
+const resolveFinal = ${resolveWeTypeFinal.toString()};
 
 function concatBytes(parts) {
   let total = 0;
@@ -312,7 +331,7 @@ return {
       if (endFlag === 1n) {
         if (!endFlagReceived) {
           endFlagReceived = true;
-          emitFinal(text || lastPartialText);
+          emitFinal(resolveFinal(f4, f14, preferRefinedText, lastPartialText));
         }
       } else if (text && text !== lastPartialText) {
         lastPartialText = text;
@@ -401,7 +420,7 @@ return {
           }
           if (!endFlagReceived && !closed) {
             endFlagReceived = true;
-            emitFinal(lastPartialText);
+            emitFinal(resolveFinal(lastPartialText, '', preferRefinedText));
           }
         })());
       },
