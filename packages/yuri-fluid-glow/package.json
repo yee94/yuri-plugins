@@ -1,0 +1,38 @@
+{
+  "name": "yuri-fluid-glow",
+  "version": "0.1.0",
+  "description": "Animated WGSL backdrop for Yuri Native desktop",
+  "exports": {
+    "./gui-experimental": "./gui-experimental.cjs"
+  },
+  "files": [
+    "gui-experimental.cjs",
+    "LICENSE",
+    "NOTICE"
+  ],
+  "scripts": {
+    "lint": "biome check package.json && node --check gui-experimental.cjs",
+    "check": "pnpm lint"
+  },
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/yee94/yuri-plugins.git",
+    "directory": "packages/yuri-fluid-glow"
+  },
+  "homepage": "https://github.com/yee94/yuri-plugins/tree/main/packages/yuri-fluid-glow#readme",
+  "keywords": [
+    "yuri",
+    "yuri-plugin",
+    "opencode-plugin",
+    "wgsl",
+    "shader"
+  ],
+  "license": "Elastic-2.0",
+  "engines": {
+    "node": ">=22"
+  }
+}

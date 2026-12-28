@@ -82,6 +82,8 @@ importers:
         specifier: ^1.9.17
         version: 1.9.20
 
+  packages/yuri-fluid-glow: {}
+
   packages/yuri-plugin-free-asr:
     dependencies:
       '@opencode/plugin':

@@ -3,7 +3,7 @@
 [![CI](https://github.com/yee94/yuri-plugins/actions/workflows/ci.yml/badge.svg)](https://github.com/yee94/yuri-plugins/actions/workflows/ci.yml)
 [![Release](https://github.com/yee94/yuri-plugins/actions/workflows/release.yml/badge.svg)](https://github.com/yee94/yuri-plugins/actions/workflows/release.yml)
 
-OpenCode V2 / [Yuri](https://github.com/yee94/yuri) 插件 Monorepo。`packages/` 下的每个子包都是独立发布到 npm 的标准 `@opencode/plugin` 插件包，支持单包多入口：
+OpenCode V2 / [Yuri](https://github.com/yee94/yuri) 插件 Monorepo。`packages/` 下的每个子包都独立发布到 npm，并按需提供以下入口：
 
 - `.`：OpenCode Server 插件（Tools / Slash Commands / Skills / RPC）
 - `./rpc`：共享的 `@opencode/plugin/rpc` 契约定义
@@ -16,6 +16,7 @@ OpenCode V2 / [Yuri](https://github.com/yee94/yuri) 插件 Monorepo。`packages/
 | [`opencode-magpie-plugin`](packages/opencode-magpie-plugin) | [![npm](https://img.shields.io/npm/v/opencode-magpie-plugin.svg)](https://www.npmjs.com/package/opencode-magpie-plugin) | 在 OpenCode V2 中发现 Magpie Provider 与模型，内置价格表并自动启动本地网关 |
 | [`opencode-plugin-wecom`](packages/opencode-plugin-wecom) | [![npm](https://img.shields.io/npm/v/opencode-plugin-wecom.svg)](https://www.npmjs.com/package/opencode-plugin-wecom) | 零桌面客户端依赖的企业微信 / 大圆 A2A 插件（WorkBuddy 扫码换票、群聊摘要读写、内部发消息与建群、原生审批自动确认与 Yuri GUI 设置页） |
 | [`opencode-plugin-taptable`](packages/opencode-plugin-taptable) | [![npm](https://img.shields.io/npm/v/opencode-plugin-taptable.svg)](https://www.npmjs.com/package/opencode-plugin-taptable) | Yuri 需求跟进视图、SQLite 看板与维护 Skill |
+| [`yuri-fluid-glow`](packages/yuri-fluid-glow) | [![npm](https://img.shields.io/npm/v/yuri-fluid-glow.svg)](https://www.npmjs.com/package/yuri-fluid-glow) | Yuri Native 桌面 WGSL 流体光晕，与拼豆动画共存 |
 
 ## 快速使用
 
@@ -51,4 +52,4 @@ pnpm test    # 仅运行单元测试
 
 ## License
 
-[MIT](LICENSE)
+[MIT](LICENSE)，采用独立许可的子包以各自目录下的 `LICENSE` 为准。
